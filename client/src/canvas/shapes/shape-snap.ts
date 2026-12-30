@@ -1,4 +1,4 @@
-import { distanceToSegment, type Point } from '@whiteboard/shared';
+import { distance, distanceToSegment, type Point } from '@whiteboard/shared';
 import { simplifyRDP } from './simplify';
 
 /**
@@ -35,7 +35,7 @@ const CIRCLE_TOLERANCE = 0.15;
 /** Samples on a snapped ellipse. */
 const ELLIPSE_SAMPLES = 72;
 /** Lines and rectangles this near to an axis are laid on it. */
-const AXIS_SNAP = (5 * Math.PI) / 180;
+const AXIS_SNAP = (8 * Math.PI) / 180;
 
 export function snapStroke(points: readonly Point[]): Point[] | null {
   if (points.length < 8) return null;
@@ -90,18 +90,18 @@ function layOnAxis(first: Point, last: Point): Point[] {
   ];
 }
 
-/** Grabbed this near the middle of a side (of its length), only that side moves. */
-const SIDE_GRAB = 0.2;
 /** Smallest an adjusted shape gets, as a share of the size it snapped at. */
 const MIN_SCALE = 0.05;
+/** A pen nearer the middle than this, of the shape's radius, cannot steer from it. */
+const MIN_REACH = 0.2;
 
 /**
  * A snapped shape after the pen, still down, went from `grab` to `pen`.
  *
  * A line keeps its start and takes its end along, so it stretches and tilts.
- * Anything closed resizes away from the pen like a box held by its handle: the
- * opposite side stays put, and grabbed by the middle of a side only that side
- * moves. A circle stays one.
+ * Anything closed keeps its proportions and scales and turns about its middle,
+ * as if the pen held it by a spoke. It lands level, or as upright as it was
+ * drawn, when nearly so.
  */
 export function adjustSnapped(shape: readonly Point[], grab: Point, pen: Point): Point[] {
   const first = shape[0]!;
@@ -111,56 +111,32 @@ export function adjustSnapped(shape: readonly Point[], grab: Point, pen: Point):
     return layOnAxis(first, end);
   }
 
-  // Along a tilted rectangle's own sides, or stretching would skew it.
-  const theta = rightAngled(shape)
-    ? Math.atan2(shape[1]!.y - first.y, shape[1]!.x - first.x)
-    : 0;
-  const cos = Math.cos(theta);
-  const sin = Math.sin(theta);
-  const toLocal = (p: Point) => ({ u: p.x * cos + p.y * sin, v: -p.x * sin + p.y * cos });
-  const local = shape.map(toLocal);
-  const from = toLocal(grab);
-  const to = toLocal(pen);
-  const u = axisOf(local.map((p) => p.u), from.u);
-  const v = axisOf(local.map((p) => p.v), from.v);
+  const ring = shape.slice(0, -1);
+  let pivot = {
+    x: ring.reduce((sum, p) => sum + p.x, 0) / ring.length,
+    y: ring.reduce((sum, p) => sum + p.y, 0) / ring.length,
+  };
+  const farthest = (from: Point) =>
+    ring.reduce((a, b) => (distance(b, from) > distance(a, from) ? b : a));
+  // The inner corner of an L sits on its middle: turn about the far end instead.
+  if (distance(grab, pivot) < MIN_REACH * distance(farthest(pivot), pivot)) pivot = farthest(grab);
 
-  let scaleU = u.held ? 1 : scaleFrom(u.fixed, from.u, to.u);
-  let scaleV = v.held ? 1 : scaleFrom(v.fixed, from.v, to.v);
-  const du = from.u - u.middle;
-  const dv = from.v - v.middle;
-  const spoke = Math.hypot(du, dv);
-  const isCircle = shape.length > MAX_CORNERS + 1 && Math.abs(u.size - v.size) < 1e-3 * u.size;
-  if (isCircle && spoke > 0) {
-    // It grows along the spoke the pen is on, away from that spoke's far end.
-    u.fixed = u.middle - ((du / spoke) * u.size) / 2;
-    v.fixed = v.middle - ((dv / spoke) * v.size) / 2;
-    const reach = (p: { u: number; v: number }) =>
-      ((p.u - u.fixed) * du + (p.v - v.fixed) * dv) / spoke;
-    scaleU = scaleV = Math.max(MIN_SCALE, reach(to) / reach(from));
-  }
-  return local.map((p) => {
-    const pu = u.fixed + (p.u - u.fixed) * scaleU;
-    const pv = v.fixed + (p.v - v.fixed) * scaleV;
-    return { x: pu * cos - pv * sin, y: pu * sin + pv * cos };
+  const scale = Math.max(MIN_SCALE, distance(pen, pivot) / distance(grab, pivot));
+  const tilt = rightAngled(shape) ? Math.atan2(shape[1]!.y - first.y, shape[1]!.x - first.x) : 0;
+  const turned =
+    tilt +
+    Math.atan2(pen.y - pivot.y, pen.x - pivot.x) -
+    Math.atan2(grab.y - pivot.y, grab.x - pivot.x);
+  const axis = Math.round(turned / (Math.PI / 2)) * (Math.PI / 2);
+  const angle = (Math.abs(turned - axis) > AXIS_SNAP ? turned : axis) - tilt;
+  const cos = Math.cos(angle) * scale;
+  const sin = Math.sin(angle) * scale;
+  return shape.map((p) => {
+    const dx = p.x - pivot.x;
+    const dy = p.y - pivot.y;
+    return { x: pivot.x + dx * cos - dy * sin, y: pivot.y + dx * sin + dy * cos };
   });
 }
-
-/** One axis of a shape grabbed at `grab`: its size, and the side that stays. */
-function axisOf(values: readonly number[], grab: number) {
-  const min = Math.min(...values);
-  const max = Math.max(...values);
-  const middle = (min + max) / 2;
-  const size = max - min;
-  return {
-    size,
-    middle,
-    held: Math.abs(grab - middle) < SIDE_GRAB * size,
-    fixed: grab > middle ? min : max,
-  };
-}
-
-const scaleFrom = (fixed: number, from: number, to: number) =>
-  Math.max(MIN_SCALE, (to - fixed) / (from - fixed));
 
 function rightAngled(ring: readonly Point[]): boolean {
   return (

@@ -113,6 +113,17 @@ describe('snapStroke', () => {
     expect(result![1]!.y).toBeCloseTo(result![0]!.y, 6);
   });
 
+  it('levels a line up to 8 degrees off, and no further', () => {
+    const at = (degrees: number) => {
+      const a = (degrees * Math.PI) / 180;
+      return snapStroke(
+        Array.from({ length: 20 }, (_, i) => ({ x: i * 10 * Math.cos(a), y: i * 10 * Math.sin(a) })),
+      )![1]!.y;
+    };
+    expect(at(7)).toBeCloseTo(0);
+    expect(at(10)).toBeGreaterThan(30);
+  });
+
   it.each([
     ['an S curve', Array.from({ length: 80 }, (_, i) => ({ x: Math.sin((i / 79) * 2 * Math.PI) * 60, y: i * 4 }))],
     ['a loose spiral', Array.from({ length: 120 }, (_, i) => {
@@ -150,35 +161,60 @@ describe('adjustSnapped', () => {
     expect(end!.y).toBeCloseTo(0);
   });
 
-  it('resizes a rectangle by its corner, the opposite one staying put', () => {
-    expect(box(adjustSnapped(rect, { x: 100, y: 60 }, { x: 150, y: 90 }))).toEqual([0, 0, 150, 90]);
-    expect(box(adjustSnapped(rect, { x: 0, y: 0 }, { x: 50, y: -60 }))).toEqual([50, -60, 100, 60]);
+  it('scales a rectangle about its middle when pulled straight out', () => {
+    expect(box(adjustSnapped(rect, { x: 100, y: 60 }, { x: 150, y: 90 }))).toEqual([-50, -30, 150, 90]);
+    expect(box(adjustSnapped(rect, { x: 0, y: 0 }, { x: 25, y: 15 }))).toEqual([25, 15, 75, 45]);
   });
 
-  it('moves one side when grabbed by its middle', () => {
-    expect(box(adjustSnapped(rect, { x: 52, y: 60 }, { x: 90, y: 120 }))).toEqual([0, 0, 100, 120]);
-  });
-
-  it('never turns a shape inside out', () => {
-    const [x0, y0, x1, y1] = box(adjustSnapped(rect, { x: 100, y: 60 }, { x: -500, y: -500 }));
-    expect([x0, y0]).toEqual([0, 0]);
-    expect(x1).toBeGreaterThan(0);
-    expect(y1).toBeGreaterThan(0);
-  });
-
-  it('keeps a tilted rectangle square', () => {
-    const c = Math.cos(0.5);
-    const s = Math.sin(0.5);
-    const tilt = (p: Point) => ({ x: p.x * c - p.y * s, y: p.x * s + p.y * c });
-    const out = adjustSnapped(rect.map(tilt), tilt({ x: 100, y: 60 }), tilt({ x: 130, y: 200 }));
-    [{ x: 0, y: 0 }, { x: 130, y: 0 }, { x: 130, y: 200 }, { x: 0, y: 200 }].forEach((p, i) => {
-      expect(out[i]!.x).toBeCloseTo(tilt(p).x);
-      expect(out[i]!.y).toBeCloseTo(tilt(p).y);
+  /** `p` turned by `degrees` about `c`. */
+  const turned = (p: Point, degrees: number, c = { x: 50, y: 30 }) => {
+    const a = (degrees * Math.PI) / 180;
+    const [dx, dy] = [p.x - c.x, p.y - c.y];
+    return {
+      x: c.x + dx * Math.cos(a) - dy * Math.sin(a),
+      y: c.y + dx * Math.sin(a) + dy * Math.cos(a),
+    };
+  };
+  const expectShape = (actual: Point[], expected: Point[]) =>
+    expected.forEach((p, i) => {
+      expect(actual[i]!.x).toBeCloseTo(p.x);
+      expect(actual[i]!.y).toBeCloseTo(p.y);
     });
+
+  it('turns with the pen, landing level or upright when nearly so', () => {
+    const corner = { x: 100, y: 60 };
+    const by = (degrees: number) => adjustSnapped(rect, corner, turned(corner, degrees));
+    expectShape(by(30), rect.map((p) => turned(p, 30)));
+    expectShape(by(7), rect);
+    expectShape(by(-84), rect.map((p) => turned(p, -90)));
   });
 
-  it('keeps a circle round, growing away from the far side', () => {
-    expect(box(adjustSnapped(circle, { x: 50, y: 0 }, { x: 50, y: -100 }))).toEqual([-50, -100, 150, 100]);
-    expect(box(adjustSnapped(circle, { x: 100, y: 50 }, { x: 50, y: 80 }))).toEqual([0, 25, 50, 75]);
+  it('levels a rectangle that snapped at a tilt', () => {
+    const tilted = rect.map((p) => turned(p, 25));
+    expectShape(adjustSnapped(tilted, tilted[2]!, turned(tilted[2]!, -20)), rect);
+  });
+
+  it('never shrinks a shape to nothing', () => {
+    const [x0, y0, x1, y1] = box(adjustSnapped(rect, { x: 100, y: 60 }, { x: 50.5, y: 30.3 }));
+    expect(x1! - x0!).toBeCloseTo(5);
+    expect(y1! - y0!).toBeCloseTo(3);
+  });
+
+  it('keeps a circle round', () => {
+    expect(box(adjustSnapped(circle, { x: 50, y: 0 }, { x: 50, y: -50 }))).toEqual([-50, -50, 150, 150]);
+  });
+
+  it('follows a pen that came to rest halfway along a long side', () => {
+    const triangle = [[100, 100], [0, 100], [0, 0], [100, 100]].map(([x, y]) => ({ x: x!, y: y! }));
+    const [x0, , x1] = box(adjustSnapped(triangle, { x: 50, y: 50 }, { x: 66, y: 34 }));
+    expect(x1! - x0!).toBeGreaterThan(150);
+  });
+
+  it('stays steady when grabbed at the inner corner of an L', () => {
+    const ell = [[0, 0], [200, 0], [200, 100], [100, 100], [100, 200], [0, 200], [0, 0]].map(
+      ([x, y]) => ({ x: x!, y: y! }),
+    );
+    const [x0, y0, x1, y1] = box(adjustSnapped(ell, { x: 100, y: 100 }, { x: 110, y: 110 }));
+    expect(Math.max(x1! - x0!, y1! - y0!)).toBeLessThan(260);
   });
 });
