@@ -1643,9 +1643,12 @@
    renderer strips MathJax's `ex` width and height so that canvas geometry does
    not depend on the font around it (see `equation-convert.ts`), which leaves
    an SVG with a viewBox and no intrinsic size — `width: auto` on one of those
-   resolves to nothing at all, and the preview drew a 0x0 box. */
+   resolves to nothing at all, and the preview drew a 0x0 box.
+   `overflow`: MathJax's box ends exactly where the ink does, and rounded to
+   pixels that shaved the top off a fraction in an exponent. */
 .equation-output-preview > svg {
   display: block;
+  overflow: visible;
   width: 100%;
   max-width: none;
   height: 100%;
@@ -3922,12 +3925,13 @@ body:has(.drawer-popup[data-open]):not(:has(.drawer-popup [data-popup-open])) .w
   display: flex;
   flex-direction: column;
   gap: 8px;
-  height: 124px;
+  height: 140px;
 }
 
+/* Never squeezed by a message that takes two lines. */
 .fxp-calc-result > .fxp-calc-preview {
-  flex: 1;
-  min-height: 0;
+  flex: none;
+  height: 88px;
 }
 
 /* `safe` keeps the start of a formula wider than the panel in reach. */

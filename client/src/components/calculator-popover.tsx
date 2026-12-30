@@ -12,8 +12,11 @@ import {
 import { editor } from '@/canvas/use-document-store';
 import { CalculatorPad } from './calculator-pad';
 
-/** The tallest a formula is drawn; a taller one is scaled down to fit. */
-const PREVIEW_MAX_H = 72;
+/** The room for a formula, in pixels: a taller one shrinks, a wider one scrolls. */
+const PREVIEW_W = 320;
+const PREVIEW_H = 72;
+/** Small ones grow into it, so a fraction in an exponent can be checked. */
+const PREVIEW_MAX_SCALE = 1.5;
 /** How long a pen has to rest before a correction is read again. */
 const REST_MS = 700;
 
@@ -142,7 +145,13 @@ function Answer({ latex }: { latex: string }) {
     failed = true;
   }
 
-  const scale = render?.svg ? Math.min(1, PREVIEW_MAX_H / render.height) : 1;
+  const scale = render?.svg
+    ? Math.min(
+        PREVIEW_MAX_SCALE,
+        PREVIEW_H / render.height,
+        Math.max(1, PREVIEW_W / render.width),
+      )
+    : 1;
   return (
     <>
       <div className="fxp-calc-preview scrollbar-none">
