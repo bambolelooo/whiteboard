@@ -1501,6 +1501,8 @@ export function createDrawTool(config: DrawToolConfig = PENCIL_CONFIG): Tool {
       bridgeFromStraight = false;
       pendingMode = null;
       pendingModeScreen = null;
+      // Part of the stroke's own undo step, or undo would bring it back.
+      if (undoStep) continueUndoStep(undoStep);
       // Put an extended stroke back the way it was; delete one this gesture
       // created outright.
       const deleted: string[] = [];

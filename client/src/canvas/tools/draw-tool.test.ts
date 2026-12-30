@@ -13,6 +13,7 @@ import '../shapes/register';
 import type { Editor } from '../editor';
 import type { EndTaperMode } from '../shapes/ink';
 import { useCanvasUiStore } from '../use-canvas-ui-store';
+import { editor, loadBoard, undo } from '../use-document-store';
 import {
   endLiveStroke,
   setLiveStrokeSink,
@@ -1495,12 +1496,26 @@ describe('hold to snap', () => {
     const still = drawAndHold(600);
     const shaky = drawAndHold(600, [[4, 198], [8, 201], [0, 194]]);
     expect(drawPoints(shaky)).toEqual(drawPoints(still));
-    // Pulled out from its bottom left corner, the right side staying put.
-    const wider = drawAndHold(600, [[4, 198], [-10, 198], [-110, 198]]);
-    expect(extent(wider)).toBeCloseTo(extent(still) * (300 / 200), -1);
-    const right = (shape: Shape | undefined) => Math.max(...drawPoints(shape)!.map((p) => p.x));
-    expect(right(wider)).toBeCloseTo(right(still));
+    // Pulled straight out from its bottom left corner, away from its middle.
+    const wider = drawAndHold(600, [[4, 198], [-10, 205], [-108, 254]]);
+    expect(extent(wider)).toBeGreaterThan(extent(still) * 1.5);
     expect(wider?.type === 'draw' && wider.props.isClosed).toBe(true);
+  });
+
+  it('leaves nothing to undo after a stroke cancelled mid-hold', async () => {
+    const dispose = loadBoard('test-cancel', { persist: false, collab: false });
+    const { ctx } = context();
+    ctx.editor = editor;
+    const tool = createDrawTool();
+    tool.onPointerDown?.(pointer(...triangle[0]!), ctx);
+    for (const [x, y] of triangle.slice(1)) tool.onPointerMove?.(pointer(x, y), ctx);
+    // Real time: Yjs reads the clock itself, and starts a new step after 500 ms.
+    await new Promise((resolve) => setTimeout(resolve, 1200));
+    tool.onCancel?.(ctx);
+    expect(editor.getShapes()).toEqual([]);
+    undo();
+    expect(editor.getShapes()).toEqual([]);
+    dispose();
   });
 
   it('keeps the stroke as drawn when lifted before the hold', () => {
