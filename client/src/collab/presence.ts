@@ -102,7 +102,7 @@ const MAX_SCRIBBLE_POINTS = 16;
 const ERASING_THROTTLE_MS = 60;
 
 // Previous peer objects keyed by clientId. Awareness fires `change` on any
-// peer's update (cursors publish at 5 Hz, lasers faster), but most peers are unchanged each
+// peer's update (cursors publish at 20 Hz, lasers faster), but most peers are unchanged each
 // time. Reusing the prior object when every field matches keeps its reference
 // stable, so consumers that select a single peer (e.g. Canvas → tutor) hold
 // their memo and only components watching the moved peer re-render.

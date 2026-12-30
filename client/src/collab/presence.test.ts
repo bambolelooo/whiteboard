@@ -504,7 +504,7 @@ describe('collaborator eraser presence', () => {
     expect(local.getLocalState()?.cursorType).toBe('cross');
   });
 
-  it('publishes the cursor at 5 Hz, landing where the pointer rests', async () => {
+  it('publishes the cursor at 20 Hz, landing where the pointer rests', async () => {
     const local = makeAwareness();
     setActiveAwareness(local);
     // Leaving goes out at once, and starts a fresh throttle window.

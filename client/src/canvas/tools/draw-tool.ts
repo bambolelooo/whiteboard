@@ -96,13 +96,14 @@ const MAX_POINTS_PER_SHAPE = 600;
 
 /**
  * Minimum time between the document writes of a live stroke, i.e. how often
- * peers see it advance (5 per second).
+ * peers see it advance: about 25 per second, as the wait begins at the first
+ * move after the last write.
  *
  * The local stroke is drawn by the active-stroke layer every frame and does not
  * wait on these writes, so the interval only paces what goes to Yjs and the
  * network. Lifting the pointer always writes the complete stroke at once.
  */
-const LIVE_WRITE_INTERVAL_MS = 200;
+const LIVE_WRITE_INTERVAL_MS = 25;
 
 /**
  * Screen distance the pointer must travel after Shift is pressed or released

@@ -2,9 +2,10 @@ import type { Point } from '@whiteboard/shared';
 
 /**
  * How often a peer's cursor is published. Shared by the sender's throttle and
- * the receiver's playback, which spends one interval on each segment.
+ * the receiver's playback, which spends one interval on each segment. Near the
+ * rate live strokes are sent at, so that ink does not run ahead of the pen.
  */
-export const CURSOR_INTERVAL_MS = 200;
+export const CURSOR_INTERVAL_MS = 50;
 
 interface Segment {
   p0: Point;
@@ -30,7 +31,7 @@ function catmullRom(s: Segment, t: number): Point {
 }
 
 /**
- * Plays a peer's 5 Hz cursor back as a smooth curve through the received
+ * Plays a peer's 20 Hz cursor back as a smooth curve through the received
  * positions instead of jumping between them.
  *
  * Each new position queues one spline segment from the previous one, played
