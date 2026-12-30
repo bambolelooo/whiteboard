@@ -16,7 +16,7 @@ import { useDocumentsStore } from '@/canvas/use-documents-store';
 import { useMusicPlaybackStore } from '@/music/use-music-playback-store';
 import { ConnectionIndicator } from '@/components/connection-indicator';
 import { DocumentsPanel } from '@/components/documents-panel';
-import { FollowControls } from '@/components/follow-controls';
+import { CursorNamesToggle, FollowControls } from '@/components/follow-controls';
 import { MusicPlayer } from '@/music/music-player';
 import { ShareButton } from '@/components/share-button';
 import { VoiceControls } from '@/components/voice-controls';
@@ -242,14 +242,14 @@ function ToolSlot({
  *
  * The rail shows what is *true*, and opens to show what is *possible*:
  *
- *   at rest   people · link │ follow · ‹
- *   in a call people · link │ follow · mic · ‹
- *   opened    people · link │ follow · mic files music share · ›
+ *   at rest   people · link │ follow · share · ‹
+ *   in a call people · link │ follow · mic · share · ‹
+ *   opened    people · link │ follow · names mic files music · share · ›
  *
- * Following is always there. Any other tool earns a place by having something
- * to report — the call is joined, a file arrived unread, music is playing.
- * Everything else, Share included, waits behind the chevron. So an idle board carries three
- * objects here instead of seven, and anything that appears on the rail
+ * Following and Share are always there. Any other tool earns a place by having
+ * something to report — the call is joined, a file arrived unread, music is
+ * playing. Everything else waits behind the chevron. So an idle board carries
+ * four objects here instead of eight, and anything that appears on the rail
  * appeared because it started, which is the only thing the eye has to learn.
  */
 export function SessionRail({
@@ -478,6 +478,9 @@ export function SessionRail({
           keeps up with the tutor, and how the tutor sees who is keeping up.
           It renders nothing when there is nobody to follow. */}
       <FollowControls identity={identity} toolbarItem />
+      <ToolSlot shown={open}>
+        <CursorNamesToggle />
+      </ToolSlot>
 
       <ToolSlot shown={(open && features.voice) || inCall}>
         <VoiceControls identity={identity} toolbarItem />
@@ -488,11 +491,8 @@ export function SessionRail({
       <ToolSlot shown={(open && features.music) || playing}>
         <MusicPlayer identity={identity} toolbarItem />
       </ToolSlot>
-      {/* Sharing is done once per session, so it waits with the other tools
-          rather than taking a permanent place on the board. */}
-      <ToolSlot shown={open}>
-        <ShareButton isTutor={identity?.isTutor === true} />
-      </ToolSlot>
+      {/* How anyone else gets here at all, so it never folds. */}
+      <ShareButton isTutor={identity?.isTutor === true} />
 
       {/* The rail opens the way it grows: leftward, into the board. No label,
           because the row it uncovers is the explanation. */}
