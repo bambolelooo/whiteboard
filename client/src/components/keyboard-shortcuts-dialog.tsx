@@ -75,6 +75,8 @@ const EQUATION_SHORTCUTS = [
 
 const GENERAL_SHORTCUTS = [
   { label: 'Reset tool and selection', keys: ['Esc'] },
+  { label: 'Switch to the pen', keys: ['Double-tap E'] },
+  { label: 'Switch to the cursor', keys: ['Double-tap Space'] },
   { label: 'Tool lock', keys: ['Q'] },
   { label: 'Borrow a tool while its key is held', keys: ['Hold tool key'] },
 ] as const;

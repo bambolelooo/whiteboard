@@ -24,6 +24,7 @@ import { toolRegistry } from './tools/tool-registry';
 import type { ToolContext } from './tools/types';
 import { useCameraStore } from './use-camera-store';
 import { editor, redo, undo } from './use-document-store';
+import { useCanvasUiStore, type EraserMode } from './use-canvas-ui-store';
 import { useEnteredGroupStore } from './use-entered-group-store';
 import { useFrameEditingStore } from './use-frame-editing-store';
 import { useSelectionStore } from './use-selection-store';
@@ -38,6 +39,11 @@ import {
   sendBackward,
   sendToBack,
 } from './z-order';
+
+/** The keys that choose a tool when tapped twice, and the tool. */
+const DOUBLE_TAPS: Record<string, string> = { e: 'draw', ' ': 'select' };
+/** Longest gap between the two presses, in ms. */
+const DOUBLE_TAP_MS = 300;
 
 export function isTypingTarget(target: EventTarget | null): boolean {
   const el = target as HTMLElement | null;
@@ -69,9 +75,38 @@ export function useCanvasShortcuts({
   // Keyboard: selection ops, z-order, delete, escape, and tool hotkeys.
   // (Full configurable shortcut sweep is Phase 27.)
   useEffect(() => {
+    let lastTap: { key: string; at: number; eraserMode: EraserMode } | null = null;
+    /** Whether this press completes a double tap, which it then acts on. */
+    const onDoubleTap = (e: KeyboardEvent): boolean => {
+      if (e.repeat) return false;
+      const key = e.key.toLowerCase();
+      const tool = DOUBLE_TAPS[key];
+      const plain = !(e.metaKey || e.ctrlKey || e.altKey || e.shiftKey);
+      const first = lastTap;
+      lastTap = null;
+      if (!tool || !plain) return false;
+      const ui = useCanvasUiStore.getState();
+      if (first?.key !== key || e.timeStamp - first.at > DOUBLE_TAP_MS) {
+        lastTap = { key, at: e.timeStamp, eraserMode: ui.eraserMode };
+        return false;
+      }
+      // With the eraser already in hand, the first tap switched its mode.
+      ui.setEraserMode(first.eraserMode);
+      if (useToolStore.getState().activeToolId !== tool) {
+        arbiter.endToolGestureNow('commit');
+      }
+      arbiter.armSpring(null);
+      useToolStore.getState().setTool(tool);
+      return true;
+    };
+    // Two quick Space-drags are two pans, not a double tap.
+    const onPointerDown = () => {
+      lastTap = null;
+    };
     const onKeyDown = (e: KeyboardEvent) => {
       if (isTypingTarget(e.target)) return;
       noteActivity();
+      if (onDoubleTap(e)) return;
       const mod = e.metaKey || e.ctrlKey;
       const ids = useSelectionStore.getState().selectedIds;
       const isModifierKey =
@@ -399,9 +434,11 @@ export function useCanvasShortcuts({
     };
     window.addEventListener('keydown', onKeyDown);
     window.addEventListener('keyup', onKeyUp);
+    window.addEventListener('pointerdown', onPointerDown, true);
     return () => {
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);
+      window.removeEventListener('pointerdown', onPointerDown, true);
     };
   }, [ctx, arbiter, centerRef, onZoomToFit, onZoomToSelection]);
 }
