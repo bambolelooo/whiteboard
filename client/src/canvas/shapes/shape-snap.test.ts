@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Point } from '@whiteboard/shared';
-import { snapStroke } from './shape-snap';
+import { adjustSnapped, snapStroke } from './shape-snap';
 
 /** Seeded PRNG so a sloppy fixture is the same sloppy fixture every run. */
 function rng(seed: number) {
@@ -123,5 +123,62 @@ describe('snapStroke', () => {
     ['too few samples', [{ x: 0, y: 0 }, { x: 10, y: 0 }, { x: 0, y: 10 }]],
   ])('leaves %s alone', (_, points) => {
     expect(snapStroke(points)).toBeNull();
+  });
+});
+
+describe('adjustSnapped', () => {
+  const box = (points: Point[]) => {
+    const xs = points.map((p) => p.x);
+    const ys = points.map((p) => p.y);
+    return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)].map(
+      (n) => Math.round(n * 100) / 100 + 0,
+    );
+  };
+  const rect = [[0, 0], [100, 0], [100, 60], [0, 60], [0, 0]].map(([x, y]) => ({ x: x!, y: y! }));
+  const circle = Array.from({ length: 73 }, (_, i) => ({
+    x: 50 + 50 * Math.cos((i / 72) * 2 * Math.PI),
+    y: 50 + 50 * Math.sin((i / 72) * 2 * Math.PI),
+  }));
+
+  it('takes the end of a line along, and lays it level when nearly so', () => {
+    const line = [{ x: 0, y: 0 }, { x: 100, y: 0 }];
+    expect(adjustSnapped(line, { x: 102, y: 1 }, { x: 82, y: 81 })).toEqual([
+      { x: 0, y: 0 },
+      { x: 80, y: 80 },
+    ]);
+    const [, end] = adjustSnapped(line, { x: 100, y: 0 }, { x: 200, y: 6 });
+    expect(end!.y).toBeCloseTo(0);
+  });
+
+  it('resizes a rectangle by its corner, the opposite one staying put', () => {
+    expect(box(adjustSnapped(rect, { x: 100, y: 60 }, { x: 150, y: 90 }))).toEqual([0, 0, 150, 90]);
+    expect(box(adjustSnapped(rect, { x: 0, y: 0 }, { x: 50, y: -60 }))).toEqual([50, -60, 100, 60]);
+  });
+
+  it('moves one side when grabbed by its middle', () => {
+    expect(box(adjustSnapped(rect, { x: 52, y: 60 }, { x: 90, y: 120 }))).toEqual([0, 0, 100, 120]);
+  });
+
+  it('never turns a shape inside out', () => {
+    const [x0, y0, x1, y1] = box(adjustSnapped(rect, { x: 100, y: 60 }, { x: -500, y: -500 }));
+    expect([x0, y0]).toEqual([0, 0]);
+    expect(x1).toBeGreaterThan(0);
+    expect(y1).toBeGreaterThan(0);
+  });
+
+  it('keeps a tilted rectangle square', () => {
+    const c = Math.cos(0.5);
+    const s = Math.sin(0.5);
+    const tilt = (p: Point) => ({ x: p.x * c - p.y * s, y: p.x * s + p.y * c });
+    const out = adjustSnapped(rect.map(tilt), tilt({ x: 100, y: 60 }), tilt({ x: 130, y: 200 }));
+    [{ x: 0, y: 0 }, { x: 130, y: 0 }, { x: 130, y: 200 }, { x: 0, y: 200 }].forEach((p, i) => {
+      expect(out[i]!.x).toBeCloseTo(tilt(p).x);
+      expect(out[i]!.y).toBeCloseTo(tilt(p).y);
+    });
+  });
+
+  it('keeps a circle round, growing away from the far side', () => {
+    expect(box(adjustSnapped(circle, { x: 50, y: 0 }, { x: 50, y: -100 }))).toEqual([-50, -100, 150, 100]);
+    expect(box(adjustSnapped(circle, { x: 100, y: 50 }, { x: 50, y: 80 }))).toEqual([0, 25, 50, 75]);
   });
 });

@@ -25,9 +25,10 @@ import {
   type PencilPressureCurve,
 } from '../shapes/ink';
 import { NOMINAL_SAMPLE_SPACING } from '../shapes/ink-engine';
-import { snapStroke } from '../shapes/shape-snap';
+import { adjustSnapped, snapStroke } from '../shapes/shape-snap';
 import { shapeRegistry } from '../shapes/shape-registry';
 import { useCanvasUiStore } from '../use-canvas-ui-store';
+import { continueUndoStep, lastUndoStep } from '../use-document-store';
 import {
   beginLiveStroke,
   endLiveStroke,
@@ -131,6 +132,17 @@ const EXTEND_SCREEN_RADIUS = 12;
  */
 const HOLD_TO_SNAP_MS = 500;
 const HOLD_SCREEN_TOLERANCE = 4;
+
+/**
+ * How far, in screen pixels, the pen must then go before it adjusts the snapped
+ * shape, so that lifting it a little shakily does not.
+ */
+const ADJUST_SCREEN_TOLERANCE = 8;
+/**
+ * Time between document writes while a snapped shape is adjusted. Each rewrites
+ * the whole outline, where a growing stroke only sends its new points.
+ */
+const ADJUST_WRITE_INTERVAL_MS = 100;
 
 /**
  * Spacing a snapped outline is resampled at, in world units, and the most
@@ -460,9 +472,28 @@ export function createDrawTool(config: DrawToolConfig = PENCIL_CONFIG): Tool {
   let holdAnchorScreen: Point | null = null;
   // Pending frame of the snap morph. See `SNAP_MORPH_MS`.
   let morphRaf: number | null = null;
-  // The stroke has been replaced by its clean shape; further motion until the
-  // lift is ignored so the snapped shape is what gets committed.
-  let snapped = false;
+  // The clean shape that has replaced the stroke, if it has. Until the lift,
+  // further motion adjusts it: from the pen's position after the snap (`rest`,
+  // on screen), and once clear of that, from where it took hold (`grab`).
+  let snapped: {
+    shape: Point[];
+    pressure: number;
+    rest: Point | null;
+    grab: Point | null;
+  } | null = null;
+
+  // The undo step this gesture began, so that all it writes undoes together.
+  let undoStep: unknown = null;
+
+  /**
+   * Write to the stroke, as part of its one undo step. Yjs would otherwise
+   * start another after any pause, and holding still to snap is one.
+   */
+  const writeStroke = (ctx: ToolContext, shapeId: string, props: Partial<DrawProps>): void => {
+    if (undoStep) continueUndoStep(undoStep);
+    ctx.editor.updateShape(shapeId, { props });
+    undoStep ??= lastUndoStep();
+  };
 
   const cancelPendingWork = (): void => {
     if (rafId !== null) {
@@ -507,7 +538,7 @@ export function createDrawTool(config: DrawToolConfig = PENCIL_CONFIG): Tool {
     const drawn = points;
     points = resample(shape, pressure);
     predicted = [];
-    snapped = true;
+    snapped = { shape, pressure, rest: null, grab: null };
     strokeProps = {
       ...strokeProps,
       streamline: 0,
@@ -516,15 +547,13 @@ export function createDrawTool(config: DrawToolConfig = PENCIL_CONFIG): Tool {
       startTaper: 0,
       endTaper: false,
     };
-    ctx.editor.updateShape(id, {
-      props: {
-        streamline: 0,
-        simulatePressure: false,
-        pressureWarmup: false,
-        startTaper: 0,
-        endTaper: false,
-        points: points.slice(),
-      },
+    writeStroke(ctx, id, {
+      streamline: 0,
+      simulatePressure: false,
+      pressureWarmup: false,
+      startTaper: 0,
+      endTaper: false,
+      points: points.slice(),
     });
     playSnapSound();
     if (reducedMotion()) publishFrame();
@@ -563,6 +592,26 @@ export function createDrawTool(config: DrawToolConfig = PENCIL_CONFIG): Tool {
       );
     };
     step(start);
+  };
+
+  /** Take the snapped shape along with the pen, which is still down. */
+  const adjustShape = (info: ToolPointerInfo, ctx: ToolContext): void => {
+    if (!snapped) return;
+    snapped.rest ??= { ...info.screenPoint };
+    const pen = { x: info.point.x - origin.x, y: info.point.y - origin.y };
+    if (!snapped.grab) {
+      const { rest } = snapped;
+      const moved = Math.hypot(info.screenPoint.x - rest.x, info.screenPoint.y - rest.y);
+      if (moved < ADJUST_SCREEN_TOLERANCE) return;
+      snapped.grab = pen;
+    }
+    if (morphRaf !== null) {
+      cancelAnimationFrame(morphRaf);
+      morphRaf = null;
+    }
+    points = resample(adjustSnapped(snapped.shape, snapped.grab, pen), snapped.pressure);
+    scheduleWrite(ctx, ADJUST_WRITE_INTERVAL_MS);
+    scheduleFlush();
   };
 
   /** (Re)start the hold-to-snap countdown from where the pen is now. */
@@ -633,13 +682,13 @@ export function createDrawTool(config: DrawToolConfig = PENCIL_CONFIG): Tool {
    * so the points drawn just before the hand pauses still reach them without
    * waiting for the next move.
    */
-  const scheduleWrite = (ctx: ToolContext): void => {
+  const scheduleWrite = (ctx: ToolContext, interval = LIVE_WRITE_INTERVAL_MS): void => {
     if (writeTimer !== null) return;
     writeTimer = setTimeout(() => {
       writeTimer = null;
       if (!id) return;
-      ctx.editor.updateShape(id, { props: { points: points.slice(), isComplete: false } });
-    }, LIVE_WRITE_INTERVAL_MS);
+      writeStroke(ctx, id, { points: points.slice(), isComplete: false });
+    }, interval);
   };
 
   const scheduleFlush = (): void => {
@@ -744,17 +793,15 @@ export function createDrawTool(config: DrawToolConfig = PENCIL_CONFIG): Tool {
     // committed exactly as drawn: the samples are the record of the path the
     // hand took, and thinning them here would cut corners off the stroke the
     // moment the pointer lifts.
-    ctx.editor.updateShape(sid, {
-      props: {
-        points: points.slice(),
-        isComplete: true,
-        isClosed: isClosedStroke(),
-        ...(continuing ? { endTaper: false } : liftTaper()),
-      },
+    writeStroke(ctx, sid, {
+      points: points.slice(),
+      isComplete: true,
+      isClosed: isClosedStroke(),
+      ...(continuing ? { endTaper: false } : liftTaper()),
     });
     points = [];
     if (!continuing) {
-      snapped = false;
+      snapped = null;
       holdAnchorScreen = null;
       committedChunks = [];
       extendedFrom = null;
@@ -781,6 +828,7 @@ export function createDrawTool(config: DrawToolConfig = PENCIL_CONFIG): Tool {
     bridgeFromStraight = false;
     const sid = genId();
     id = sid;
+    if (undoStep) continueUndoStep(undoStep);
     ctx.editor.createShape({
       id: sid,
       type: 'draw',
@@ -794,6 +842,7 @@ export function createDrawTool(config: DrawToolConfig = PENCIL_CONFIG): Tool {
           : getTopIndex(ctx.editor.getShapes()),
       props: { ...strokeProps, isComplete: false, points: points.slice() },
     } as Shape);
+    undoStep ??= lastUndoStep();
     beginLiveStroke(sid);
     // A press that never moves still leaves a dot, so publish the seed rather
     // than waiting for a pointer move the hand may never make.
@@ -1237,7 +1286,8 @@ export function createDrawTool(config: DrawToolConfig = PENCIL_CONFIG): Tool {
       bridgeFromStraight = false;
       pendingMode = null;
       pendingModeScreen = null;
-      snapped = false;
+      snapped = null;
+      undoStep = null;
       armHold(ctx, info.screenPoint);
       zoomOnEnter = info.zoom;
       // Shift-clicking an existing stroke's free end continues that stroke.
@@ -1344,7 +1394,11 @@ export function createDrawTool(config: DrawToolConfig = PENCIL_CONFIG): Tool {
     },
 
     onPointerMove(info: ToolPointerInfo, ctx: ToolContext) {
-      if (!id || snapped) return;
+      if (!id) return;
+      if (snapped) {
+        adjustShape(info, ctx);
+        return;
+      }
       if (
         holdAnchorScreen &&
         Math.hypot(
@@ -1438,7 +1492,7 @@ export function createDrawTool(config: DrawToolConfig = PENCIL_CONFIG): Tool {
       ];
       id = null;
       points = [];
-      snapped = false;
+      snapped = null;
       holdAnchorScreen = null;
       committedChunks = [];
       extendedFrom = null;

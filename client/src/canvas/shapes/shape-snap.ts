@@ -75,6 +75,12 @@ function snapLine(points: readonly Point[], first: Point, last: Point): Point[] 
   for (const p of points) {
     if (distanceToSegment(p, first, last) > LINE_TOLERANCE * chord) return null;
   }
+  return layOnAxis(first, last);
+}
+
+/** The line from `first` to `last`, level or upright if it is nearly so. */
+function layOnAxis(first: Point, last: Point): Point[] {
+  const chord = Math.hypot(last.x - first.x, last.y - first.y);
   const angle = Math.atan2(last.y - first.y, last.x - first.x);
   const axis = Math.round(angle / (Math.PI / 2)) * (Math.PI / 2);
   if (Math.abs(angle - axis) > AXIS_SNAP) return [{ ...first }, { ...last }];
@@ -82,6 +88,88 @@ function snapLine(points: readonly Point[], first: Point, last: Point): Point[] 
     { ...first },
     { x: first.x + Math.cos(axis) * chord, y: first.y + Math.sin(axis) * chord },
   ];
+}
+
+/** Grabbed this near the middle of a side (of its length), only that side moves. */
+const SIDE_GRAB = 0.2;
+/** Smallest an adjusted shape gets, as a share of the size it snapped at. */
+const MIN_SCALE = 0.05;
+
+/**
+ * A snapped shape after the pen, still down, went from `grab` to `pen`.
+ *
+ * A line keeps its start and takes its end along, so it stretches and tilts.
+ * Anything closed resizes away from the pen like a box held by its handle: the
+ * opposite side stays put, and grabbed by the middle of a side only that side
+ * moves. A circle stays one.
+ */
+export function adjustSnapped(shape: readonly Point[], grab: Point, pen: Point): Point[] {
+  const first = shape[0]!;
+  const last = shape[shape.length - 1]!;
+  if (shape.length === 2) {
+    const end = { x: last.x + pen.x - grab.x, y: last.y + pen.y - grab.y };
+    return layOnAxis(first, end);
+  }
+
+  // Along a tilted rectangle's own sides, or stretching would skew it.
+  const theta = rightAngled(shape)
+    ? Math.atan2(shape[1]!.y - first.y, shape[1]!.x - first.x)
+    : 0;
+  const cos = Math.cos(theta);
+  const sin = Math.sin(theta);
+  const toLocal = (p: Point) => ({ u: p.x * cos + p.y * sin, v: -p.x * sin + p.y * cos });
+  const local = shape.map(toLocal);
+  const from = toLocal(grab);
+  const to = toLocal(pen);
+  const u = axisOf(local.map((p) => p.u), from.u);
+  const v = axisOf(local.map((p) => p.v), from.v);
+
+  let scaleU = u.held ? 1 : scaleFrom(u.fixed, from.u, to.u);
+  let scaleV = v.held ? 1 : scaleFrom(v.fixed, from.v, to.v);
+  const du = from.u - u.middle;
+  const dv = from.v - v.middle;
+  const spoke = Math.hypot(du, dv);
+  const isCircle = shape.length > MAX_CORNERS + 1 && Math.abs(u.size - v.size) < 1e-3 * u.size;
+  if (isCircle && spoke > 0) {
+    // It grows along the spoke the pen is on, away from that spoke's far end.
+    u.fixed = u.middle - ((du / spoke) * u.size) / 2;
+    v.fixed = v.middle - ((dv / spoke) * v.size) / 2;
+    const reach = (p: { u: number; v: number }) =>
+      ((p.u - u.fixed) * du + (p.v - v.fixed) * dv) / spoke;
+    scaleU = scaleV = Math.max(MIN_SCALE, reach(to) / reach(from));
+  }
+  return local.map((p) => {
+    const pu = u.fixed + (p.u - u.fixed) * scaleU;
+    const pv = v.fixed + (p.v - v.fixed) * scaleV;
+    return { x: pu * cos - pv * sin, y: pu * sin + pv * cos };
+  });
+}
+
+/** One axis of a shape grabbed at `grab`: its size, and the side that stays. */
+function axisOf(values: readonly number[], grab: number) {
+  const min = Math.min(...values);
+  const max = Math.max(...values);
+  const middle = (min + max) / 2;
+  const size = max - min;
+  return {
+    size,
+    middle,
+    held: Math.abs(grab - middle) < SIDE_GRAB * size,
+    fixed: grab > middle ? min : max,
+  };
+}
+
+const scaleFrom = (fixed: number, from: number, to: number) =>
+  Math.max(MIN_SCALE, (to - fixed) / (from - fixed));
+
+function rightAngled(ring: readonly Point[]): boolean {
+  return (
+    ring.length === 5 &&
+    [0, 1, 2, 3].every((i) => {
+      const t = turn(ring[(i + 3) % 4]!, ring[i]!, ring[i + 1]!);
+      return Math.abs(t - Math.PI / 2) < 1e-3;
+    })
+  );
 }
 
 /** Turning angle at `b` walking a → b → c, in [0, π]. */
