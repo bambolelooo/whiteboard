@@ -1,4 +1,5 @@
-import { Crosshair, Users } from 'lucide-react';
+import { Crosshair, Tag, Users } from 'lucide-react';
+import { useCanvasUiStore } from '@/canvas/use-canvas-ui-store';
 import type { Identity } from '@/collab/identity';
 import { summonAll } from '@/collab/presence';
 import { useFollowStore } from '@/collab/use-follow-store';
@@ -93,11 +94,20 @@ export function FollowControls({
             Bring everyone to my view
           </TooltipContent>
         </Tooltip>
+        <CursorNamesToggle showLabel={showLabel} toolbarItem={toolbarItem} />
       </TooltipProvider>
     );
   }
 
-  if (!tutorPeer) return null;
+  if (!tutorPeer) {
+    // Nobody to follow, but other students' cursors may still be here.
+    if (!hasStudents) return null;
+    return (
+      <TooltipProvider delay={300}>
+        <CursorNamesToggle showLabel={showLabel} toolbarItem={toolbarItem} />
+      </TooltipProvider>
+    );
+  }
 
   return (
     <TooltipProvider delay={300}>
@@ -132,6 +142,42 @@ export function FollowControls({
           {following ? 'Stop following tutor' : 'Follow tutor'}
         </TooltipContent>
       </Tooltip>
+      <CursorNamesToggle showLabel={showLabel} toolbarItem={toolbarItem} />
     </TooltipProvider>
+  );
+}
+
+/** Names beside other people's cursors, for this screen only. */
+function CursorNamesToggle({
+  showLabel,
+  toolbarItem,
+}: Pick<FollowControlsProps, 'showLabel' | 'toolbarItem'>) {
+  const visible = useCanvasUiStore((s) => s.cursorNamesVisible);
+  const setVisible = useCanvasUiStore((s) => s.setCursorNamesVisible);
+  const label = visible ? 'Hide cursor names' : 'Show cursor names';
+  return (
+    <Tooltip>
+      <TooltipTrigger
+        render={
+          <Toggle
+            pressed={visible}
+            onPressedChange={setVisible}
+            size="sm"
+            data-toolbar-item={toolbarItem || undefined}
+            tabIndex={toolbarItem ? -1 : undefined}
+            aria-label={label}
+            className={cn(
+              'h-8 min-w-8 border border-transparent',
+              showLabel ? 'px-2.5' : 'w-8 px-0',
+              visible && 'border-border bg-panel text-fg',
+            )}
+          />
+        }
+      >
+        <Tag />
+        {showLabel ? <span>Cursor names</span> : null}
+      </TooltipTrigger>
+      <TooltipContent side="bottom">{label}</TooltipContent>
+    </Tooltip>
   );
 }

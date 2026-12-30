@@ -114,6 +114,8 @@ interface CanvasUiStore {
    * outweighed the drawing it was a map of.
    */
   minimapVisible: boolean;
+  /** Whether other people's cursors carry their name on this screen. */
+  cursorNamesVisible: boolean;
   /** Whether a newly created equation is given the next free number. */
   autoNumberEquations: boolean;
   /**
@@ -183,6 +185,7 @@ interface CanvasUiStore {
   pngExportScale: number;
   setBackground: (background: BackgroundType) => void;
   setMinimapVisible: (minimapVisible: boolean) => void;
+  setCursorNamesVisible: (cursorNamesVisible: boolean) => void;
   setAutoNumberEquations: (autoNumberEquations: boolean) => void;
   setToolbarPlacement: (toolbarPlacement: ToolbarPlacement) => void;
   setGroundFade: (groundFade: boolean) => void;
@@ -361,6 +364,7 @@ export const useCanvasUiStore = create<CanvasUiStore>()(
       eraserMode: 'object',
       invertScroll: false,
       minimapVisible: false,
+      cursorNamesVisible: false,
       autoNumberEquations: true,
       toolbarPlacement: 'bottom',
       debugPerformance: false,
@@ -379,6 +383,8 @@ export const useCanvasUiStore = create<CanvasUiStore>()(
       ...PENCIL_DEFAULTS,
       setBackground: (background) => set({ background }),
       setMinimapVisible: (minimapVisible) => set({ minimapVisible }),
+      setCursorNamesVisible: (cursorNamesVisible) =>
+        set({ cursorNamesVisible }),
       setAutoNumberEquations: (autoNumberEquations) =>
         set({ autoNumberEquations }),
       setToolbarPlacement: (toolbarPlacement) => set({ toolbarPlacement }),

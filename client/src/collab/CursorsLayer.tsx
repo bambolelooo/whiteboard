@@ -15,6 +15,7 @@ import {
   useCameraFollow,
   useCameraPlacement,
 } from '@/canvas/use-camera-interaction';
+import { useCanvasUiStore } from '@/canvas/use-canvas-ui-store';
 import { useCameraStore } from '@/canvas/use-camera-store';
 import {
   caretForTextIndex,
@@ -219,6 +220,7 @@ function PeerCursor({
   cursor: Point;
   above: boolean;
 }) {
+  const named = useCanvasUiStore((state) => state.cursorNamesVisible);
   const element = useRef<HTMLDivElement>(null);
   const player = useRef<CursorInterpolator | null>(null);
   const frame = useRef<number | null>(null);
@@ -283,21 +285,23 @@ function PeerCursor({
       ) : (
         <CursorIcon color={peer.color} />
       )}
-      <span
-        className={cn(
-          'absolute left-3 flex h-6 max-w-40 items-center rounded-lg border px-2 text-2xs font-medium shadow-e2',
-          // The corner nearest the pointer stays tight, so the tag hangs off it.
-          above ? 'bottom-3 rounded-bl-sm' : 'top-3 rounded-tl-sm',
-        )}
-        style={{
-          backgroundColor: peer.color,
-          borderColor: outlineColor(peer.color),
-          color: textOnColor(peer.color),
-        }}
-      >
-        {/* A full line box: `truncate` clips, and a tight one cut descenders. */}
-        <span className="truncate leading-normal">{peer.name}</span>
-      </span>
+      {named && (
+        <span
+          className={cn(
+            'absolute left-3 flex h-6 max-w-40 items-center rounded-lg border px-2 text-2xs font-medium shadow-e2',
+            // The corner nearest the pointer stays tight, so the tag hangs off it.
+            above ? 'bottom-3 rounded-bl-sm' : 'top-3 rounded-tl-sm',
+          )}
+          style={{
+            backgroundColor: peer.color,
+            borderColor: outlineColor(peer.color),
+            color: textOnColor(peer.color),
+          }}
+        >
+          {/* A full line box: `truncate` clips, and a tight one cut descenders. */}
+          <span className="truncate leading-normal">{peer.name}</span>
+        </span>
+      )}
     </div>
   );
 }
