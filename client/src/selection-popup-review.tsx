@@ -128,6 +128,7 @@ function App() {
           <OverflowPanel
             below
             selectedIds={['a', 'b', 'c']}
+            canCalculate
             canAlign
             canDistribute
             canGroup

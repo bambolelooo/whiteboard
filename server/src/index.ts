@@ -19,6 +19,7 @@ import { bootstrapAdmin } from './auth/tutors';
 import { billingRoutes } from './billing/stripe';
 import { documentRoutes } from './documents/routes';
 import { drainCollab, hocuspocus } from './collab/hocuspocus';
+import { handwritingRoutes, keepReaderWarm } from './handwriting';
 import { closeDb, db } from './db/client';
 import { sql } from 'drizzle-orm';
 import { linkRoutes } from './links/routes';
@@ -105,6 +106,7 @@ app.route('/api/boards', boardRoutes);
 app.route('/api/client-errors', clientErrorRoutes);
 app.route('/api/blobs', blobRoutes);
 app.route('/api/docs', documentRoutes);
+app.route('/api/handwriting', handwritingRoutes);
 app.route('/api/links', linkRoutes);
 app.route('/api/music', musicRoutes);
 app.route('/api/pages', pageRoutes);
@@ -159,6 +161,7 @@ const server = serve({ fetch: app.fetch, port: env.port }, (info) => {
     .catch((error: unknown) => console.error('[server] admin bootstrap failed', error))
     .finally(startDemo);
 });
+keepReaderWarm(() => hocuspocus.getConnectionsCount());
 
 // Route WebSocket upgrades to Hocuspocus (board collaboration). Each document
 // is gated in its `onAuthenticate` (boards/access.ts). In Hocuspocus v4 the

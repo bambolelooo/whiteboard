@@ -88,6 +88,8 @@ export const env = {
   sourceUrl: process.env.SOURCE_URL ?? 'https://github.com/tunjan/whiteboard',
   /** Request header carrying the real client IP behind a proxy (see rate-limit.ts). */
   clientIpHeader: process.env.CLIENT_IP_HEADER?.toLowerCase() || undefined,
+  /** The calculator's handwriting reader (`reader/`), e.g. `http://reader:8000`. */
+  handwritingUrl: (process.env.HANDWRITING_URL ?? '').replace(/\/+$/, ''),
   /**
    * OpenRouter credentials for the AI LaTeX endpoints. Unset is a supported
    * configuration rather than a broken one: the routes answer 503 and the

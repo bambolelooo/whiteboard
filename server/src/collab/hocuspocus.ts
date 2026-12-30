@@ -10,6 +10,7 @@ import {
   boardIdOf,
   sessionFromHeaders,
 } from '../boards/access';
+import { warmReader } from '../handwriting';
 import { createDocumentPersistence } from './document-persistence';
 import { createEphemeralRelay } from './ephemeral-relay';
 import { createSessionTracker } from './session-tracking';
@@ -58,6 +59,7 @@ export const hocuspocus = new Hocuspocus({
   // `connected` rather than `onConnect` so the connection is already accepted —
   // a rejected one is not a visit.
   connected: async ({ socketId, documentName, requestHeaders }) => {
+    warmReader();
     await sessions.connected({ socketId, documentName, requestHeaders });
   },
   onDisconnect: async ({ socketId, documentName }) => {

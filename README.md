@@ -96,6 +96,7 @@ list with comments.
 | `CLIENT_IP_HEADER` | | Real client IP header behind a proxy (`cf-connecting-ip` for Cloudflare) |
 | `UPLOAD_QUOTA_GB` | | Disk cap for uploads (default 20) |
 | `OPENROUTER_API_KEY` | | Turns on the AI equation buttons. They are hidden when unset |
+| `HANDWRITING_URL` | | Address of the calculator's handwriting reader (`reader/`), run beside the app |
 | `BLOB_DIR`, `DOC_DIR`, `MUSIC_DIR` | | Where images, documents and music live (default `server/data/…`) |
 | `SOURCE_URL` | | Where the in-app "Source code" link points (see License) |
 | `DEMO`, `DEMO_RESET_MINUTES`, `DEMO_SEED` | | Public demo board at `/demo` (see below) |

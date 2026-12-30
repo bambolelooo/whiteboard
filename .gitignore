@@ -17,6 +17,9 @@ server/data/docs/*
 !server/data/docs/.gitkeep
 client/public/pdfjs/
 
+# The calculator's handwriting model, made by reader/build-model.py.
+reader/models/
+
 # Local clone of the unslop design skill; not part of this repo.
 unslop/
 server/data/usage.csv
