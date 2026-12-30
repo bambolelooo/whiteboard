@@ -19,7 +19,8 @@ export interface BoardDocumentMeta {
   createdAt: number;
 }
 
-export const MAX_DOCUMENT_BYTES = 10 * 1024 * 1024;
+/** Kept just under the 100 MB a request may carry through Cloudflare. */
+export const MAX_DOCUMENT_BYTES = 95 * 1024 * 1024;
 export const MAX_DOCUMENT_NAME_LENGTH = 200;
 /** Guards against a stray multi-file drop filling a board's drawer. */
 export const MAX_DOCUMENTS_PER_BOARD = 100;

@@ -27,7 +27,7 @@ export function documentUrl(meta: BoardDocumentMeta): string {
 const pendingFiles = new Map<string, File>();
 const pendingRequests = new Map<string, XMLHttpRequest>();
 
-const TOO_LARGE = 'Too large — 10 MB max';
+const TOO_LARGE = `Too large — ${MAX_DOCUMENT_BYTES / 1024 ** 2} MB max`;
 const UNSUPPORTED = 'Unsupported file type';
 const UPLOAD_FAILED = 'Upload failed';
 const REPOSITORY_FULL = `Repository is full (${MAX_DOCUMENTS_PER_BOARD} files max)`;
@@ -36,7 +36,7 @@ const CANCELLED = 'cancelled';
 
 /**
  * Upload one file's bytes. Resolves with the content-addressed storage id.
- * Uses XHR rather than fetch so the 10 MB ceiling has a real progress bar.
+ * Uses XHR rather than fetch so a large file has a real progress bar.
  */
 function uploadBytes(
   file: File,
@@ -77,7 +77,7 @@ async function runUpload(uploadId: string, uploaderName: string): Promise<void> 
   if (!file) return;
 
   // Checked client-side first so an oversized or unsupported file fails
-  // instantly instead of after pushing 10 MB up a slow uplink.
+  // instantly instead of after pushing it all up a slow uplink.
   const ext = documentExtension(file.name);
   if (!ext) {
     store.updateUpload(uploadId, { error: UNSUPPORTED });
