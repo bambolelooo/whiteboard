@@ -1,69 +1,35 @@
-/**
- * The calculator's own copy of some handwriting: how it is drawn, framed, added
- * to and turned into a picture for the reader. Nothing here touches the board.
- */
+/** The handwriting the calculator works on, and its picture for the reader. */
 import {
-  genId,
   pointsBounds,
   unionBounds,
   type Bounds,
-  type DrawPoint,
   type DrawShape,
+  type Shape,
 } from '@whiteboard/shared';
 import { shapeRotatedBounds } from './shape-bounds';
-import { buildInkRender, drawUtil, type InkRender } from './shapes/draw';
-import { editor } from './use-document-store';
+import { buildInkRender } from './shapes/draw';
 
-/** The handwriting among `ids`. A highlighter wash would only blot it out. */
-export function inkStrokes(ids: readonly string[]): DrawShape[] {
-  return ids.flatMap((id) => {
-    const shape = editor.getShape(id);
-    return shape?.type === 'draw' && shape.props.inkKind !== 'highlight'
-      ? [shape]
-      : [];
-  });
+/** Handwriting to read. A highlighter wash would only blot it out. */
+export function isInk(shape: Shape | undefined): shape is DrawShape {
+  return shape?.type === 'draw' && shape.props.inkKind !== 'highlight';
 }
 
-/** World bounds of the strokes, or null when there are none. */
-export function inkBounds(strokes: readonly DrawShape[]): Bounds | null {
-  return strokes
+/** The box around `shapes` on the page, or null when there are none. */
+export function boundsOf(shapes: readonly Shape[]): Bounds | null {
+  return shapes
     .map(shapeRotatedBounds)
     .reduce<Bounds | null>((all, b) => (all ? unionBounds(all, b) : b), null);
 }
 
-/** A stroke's path, always as plain solid ink. */
-export function inkRender({ props }: DrawShape): InkRender {
-  return buildInkRender(
-    { ...props, dash: 'solid', fillStyle: 'none' },
-    props.points,
-    false,
-    0,
-  );
-}
-
-/** Where a stroke's path sits: its position, and its turn about its own center. */
-export function inkPlacement(shape: DrawShape) {
-  const b = pointsBounds(shape.props.points);
-  return {
-    x: shape.x,
-    y: shape.y,
-    degrees: (shape.rotation * 180) / Math.PI,
-    cx: (b.minX + b.maxX) / 2,
-    cy: (b.minY + b.maxY) / 2,
-  };
-}
-
-/** A stroke written in the calculator, in the same world units as the rest. */
-export function newStroke(points: DrawPoint[], size: number): DrawShape {
-  return {
-    id: genId(),
-    type: 'draw',
-    x: 0,
-    y: 0,
-    rotation: 0,
-    index: 'a0',
-    props: { ...drawUtil.getDefaultProps(), points, size },
-  } as DrawShape;
+/**
+ * Whether `shape` belongs to the sum framed by `frame`. Its middle decides, so
+ * a digit may stick out, and an equals sign written against the edge is not in.
+ */
+export function isFramed(shape: Shape, frame: Bounds): boolean {
+  const b = shapeRotatedBounds(shape);
+  const x = (b.minX + b.maxX) / 2;
+  const y = (b.minY + b.maxY) / 2;
+  return x >= frame.minX && x <= frame.maxX && y >= frame.minY && y <= frame.maxY;
 }
 
 /** Longest side of the picture the reader gets, in pixels. */
@@ -73,7 +39,7 @@ const PICTURE_MARGIN = 0.04;
 
 /** The strokes as black ink on white, whatever their color or the theme. */
 export async function inkPicture(strokes: readonly DrawShape[]): Promise<Blob> {
-  const bounds = inkBounds(strokes);
+  const bounds = boundsOf(strokes);
   if (!bounds) throw new Error('Nothing to work out');
   const w = bounds.maxX - bounds.minX;
   const h = bounds.maxY - bounds.minY;
@@ -89,10 +55,18 @@ export async function inkPicture(strokes: readonly DrawShape[]): Promise<Blob> {
   ctx.fillStyle = ctx.strokeStyle = '#000';
   ctx.lineCap = ctx.lineJoin = 'round';
   for (const stroke of strokes) {
-    const { x, y, cx, cy } = inkPlacement(stroke);
-    const render = inkRender(stroke);
+    const { points } = stroke.props;
+    const own = pointsBounds(points);
+    const cx = (own.minX + own.maxX) / 2;
+    const cy = (own.minY + own.maxY) / 2;
+    const render = buildInkRender(
+      { ...stroke.props, dash: 'solid', fillStyle: 'none' },
+      points,
+      false,
+      0,
+    );
     ctx.setTransform(scale, 0, 0, scale, margin, margin);
-    ctx.translate(x - bounds.minX + cx, y - bounds.minY + cy);
+    ctx.translate(stroke.x - bounds.minX + cx, stroke.y - bounds.minY + cy);
     ctx.rotate(stroke.rotation);
     ctx.translate(-cx, -cy);
     if (render.stroked) {

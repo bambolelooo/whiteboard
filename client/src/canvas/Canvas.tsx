@@ -50,6 +50,7 @@ import { ConversionLayer } from './ConversionLayer';
 import { HoverLayer } from './HoverLayer';
 import { SelectionLayer } from './SelectionLayer';
 import { SelectionToolbar } from './SelectionToolbar';
+import { CalculatorLayer } from '@/components/calculator-panel';
 import { TextEditorOverlay } from './TextEditorOverlay';
 import { FrameTitleEditorOverlay } from './FrameTitleEditorOverlay';
 import { VideoPlayerOverlay } from './VideoPlayerOverlay';
@@ -743,6 +744,7 @@ export function Canvas() {
       )}
       {!editingShape && !frameEditingShape && <SelectionLayer />}
       {!editingShape && !frameEditingShape && <SelectionToolbar />}
+      <CalculatorLayer />
       <CursorsLayer viewportSize={size} />
       <LaserLayer />
       <MeasureLayer />

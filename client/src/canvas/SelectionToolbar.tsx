@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { Menu } from '@base-ui/react/menu';
 import { Tooltip } from '@base-ui/react/tooltip';
 import {
@@ -35,7 +35,7 @@ import {
 import { useFeature } from '@/board/features';
 import { type Point, worldToScreen } from './camera';
 import { alignShapes, distributeShapes } from './align';
-import { inkStrokes } from './calculator-ink';
+import { isInk } from './calculator-ink';
 import { copyShapes } from './clipboard';
 import {
   deleteShapesWithCleanup,
@@ -54,6 +54,7 @@ import {
   convertSelectionToEquation,
   convertibleShapeIds,
 } from './ink-to-latex';
+import { openCalculator } from './use-calculator-store';
 import { useConversionStore } from './use-conversion-store';
 import { convertSelectionToGraph } from './ink-to-graph';
 import { checkShapes, isCheckable } from './work-checker';
@@ -80,7 +81,6 @@ import { OpacitySlider } from '@/components/opacity-slider';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { toast } from '@/components/ui/toast';
 import { useStyleControls } from './use-style-controls';
-import { CalculatorPopover } from '@/components/calculator-popover';
 import { ColorEditor } from '@/components/color-editor';
 import { swatchBorder } from '@/lib/utils';
 
@@ -239,7 +239,7 @@ export function SelectionToolbar() {
   const canCalculate =
     (selectedIds.length === 1 &&
       editor.getShape(selectedIds[0]!)?.type === 'equation') ||
-    inkStrokes(selectedIds).length === selectedIds.length;
+    selectedIds.every((id) => isInk(editor.getShape(id)));
 
   // Local geometry, so unlike the conversions it needs no AI.
   const canTidy = hasTidyableInk(selectedIds);
@@ -588,185 +588,168 @@ export function OverflowPanel({
   const setSelection = useSelectionStore.getState().setSelection;
   const align = (edge: Parameters<typeof alignShapes>[2]) =>
     alignShapes(editor, selectedIds, edge);
-  const triggerRef = useRef<HTMLButtonElement>(null);
-  const [calculating, setCalculating] = useState(false);
 
   return (
-    <>
-      <Menu.Root>
-        <Tooltip.Root>
-          <Tooltip.Trigger
-            render={
-              <Menu.Trigger
-                ref={triggerRef}
-                aria-label="More actions"
-                className="fxp-key"
-              />
-            }
-          >
-            <MoreHorizontal />
-          </Tooltip.Trigger>
-          <Tip label="More actions" />
-        </Tooltip.Root>
+    <Menu.Root>
+      <Tooltip.Root>
+        <Tooltip.Trigger
+          render={
+            <Menu.Trigger aria-label="More actions" className="fxp-key" />
+          }
+        >
+          <MoreHorizontal />
+        </Tooltip.Trigger>
+        <Tip label="More actions" />
+      </Tooltip.Root>
 
-        <Menu.Portal>
-          <Menu.Positioner
-            side={below ? 'bottom' : 'top'}
-            align="end"
-            sideOffset={6}
-            className="isolate z-50 outline-none"
-          >
-            <Menu.Popup className="fxp-panel fxp-menu">
+      <Menu.Portal>
+        <Menu.Positioner
+          side={below ? 'bottom' : 'top'}
+          align="end"
+          sideOffset={6}
+          className="isolate z-50 outline-none"
+        >
+          <Menu.Popup className="fxp-panel fxp-menu">
+            <Row
+              icon={<Copy />}
+              label="Copy"
+              shortcut={sc('C')}
+              onClick={() => copyShapes(editor, selectedIds)}
+            />
+            <Row
+              icon={<ClipboardCopy />}
+              label="Copy as PNG"
+              shortcut={sc('C', true)}
+              // Not awaited: the clipboard write has to be issued while this
+              // click is still the current task (see `writePngToClipboard`).
+              onClick={() => {
+                copySelectionToPngClipboard(selectedIds).catch((err: unknown) =>
+                  console.error('[clipboard] copy as PNG failed', err),
+                );
+              }}
+            />
+            <Row
+              icon={<ImageDown />}
+              label="Export PNG…"
+              onClick={() =>
+                void exportSelectionToPng(selectedIds, 'selection')
+              }
+            />
+            {canCalculate && (
               <Row
-                icon={<Copy />}
-                label="Copy"
-                shortcut={sc('C')}
-                onClick={() => copyShapes(editor, selectedIds)}
+                icon={<Calculator />}
+                label="Calculate"
+                onClick={() => openCalculator(selectedIds)}
               />
+            )}
+
+            <div className="fxp-rule" role="separator" />
+
+            <Row
+              icon={<BringToFront />}
+              label="Bring forward"
+              shortcut={sc(']')}
+              onClick={() => bringForward(editor, selectedIds)}
+            />
+            <Row
+              icon={<SendToBack />}
+              label="Send backward"
+              shortcut={sc('[')}
+              onClick={() => sendBackward(editor, selectedIds)}
+            />
+
+            {canAlign && (
+              <Menu.Group aria-label="Align" className="fxp-strip">
+                <StripKey label="Align left" onClick={() => align('left')}>
+                  <AlignStartVertical />
+                </StripKey>
+                <StripKey label="Align center" onClick={() => align('centerX')}>
+                  <AlignCenterVertical />
+                </StripKey>
+                <StripKey label="Align right" onClick={() => align('right')}>
+                  <AlignEndVertical />
+                </StripKey>
+                <span className="fxp-strip-gap" aria-hidden="true" />
+                <StripKey label="Align top" onClick={() => align('top')}>
+                  <AlignStartHorizontal />
+                </StripKey>
+                <StripKey label="Align middle" onClick={() => align('centerY')}>
+                  <AlignCenterHorizontal />
+                </StripKey>
+                <StripKey label="Align bottom" onClick={() => align('bottom')}>
+                  <AlignEndHorizontal />
+                </StripKey>
+                {canDistribute && (
+                  <>
+                    <span className="fxp-strip-gap" aria-hidden="true" />
+                    <StripKey
+                      label="Distribute horizontally"
+                      onClick={() =>
+                        distributeShapes(editor, selectedIds, 'horizontal')
+                      }
+                    >
+                      <AlignHorizontalSpaceAround />
+                    </StripKey>
+                    <StripKey
+                      label="Distribute vertically"
+                      onClick={() =>
+                        distributeShapes(editor, selectedIds, 'vertical')
+                      }
+                    >
+                      <AlignVerticalSpaceAround />
+                    </StripKey>
+                  </>
+                )}
+              </Menu.Group>
+            )}
+
+            <div className="fxp-rule" role="separator" />
+
+            {canGroup && (
               <Row
-                icon={<ClipboardCopy />}
-                label="Copy as PNG"
-                shortcut={sc('C', true)}
-                // Not awaited: the clipboard write has to be issued while this
-                // click is still the current task (see `writePngToClipboard`).
+                icon={<Group />}
+                label="Group"
+                shortcut={sc('G')}
                 onClick={() => {
-                  copySelectionToPngClipboard(selectedIds).catch((err: unknown) =>
-                    console.error('[clipboard] copy as PNG failed', err),
-                  );
+                  const gid = groupShapes(editor, selectedIds);
+                  if (gid) setSelection([gid]);
                 }}
               />
+            )}
+            {hasGroup && (
               <Row
-                icon={<ImageDown />}
-                label="Export PNG…"
+                icon={<Ungroup />}
+                label="Ungroup"
+                shortcut={sc('G', true)}
+                onClick={() => {
+                  const freed = ungroupShapes(editor, selectedIds);
+                  if (freed.length) setSelection(freed);
+                }}
+              />
+            )}
+            {singleImageId && (
+              <Row
+                icon={<Crop />}
+                label="Crop"
                 onClick={() =>
-                  void exportSelectionToPng(selectedIds, 'selection')
+                  useImageCroppingStore.getState().start(singleImageId)
                 }
               />
-              {canCalculate && (
-                <Row
-                  icon={<Calculator />}
-                  label="Calculate"
-                  onClick={() => setCalculating(true)}
-                />
-              )}
-
-              <div className="fxp-rule" role="separator" />
-
-              <Row
-                icon={<BringToFront />}
-                label="Bring forward"
-                shortcut={sc(']')}
-                onClick={() => bringForward(editor, selectedIds)}
-              />
-              <Row
-                icon={<SendToBack />}
-                label="Send backward"
-                shortcut={sc('[')}
-                onClick={() => sendBackward(editor, selectedIds)}
-              />
-
-              {canAlign && (
-                <Menu.Group aria-label="Align" className="fxp-strip">
-                  <StripKey label="Align left" onClick={() => align('left')}>
-                    <AlignStartVertical />
-                  </StripKey>
-                  <StripKey label="Align center" onClick={() => align('centerX')}>
-                    <AlignCenterVertical />
-                  </StripKey>
-                  <StripKey label="Align right" onClick={() => align('right')}>
-                    <AlignEndVertical />
-                  </StripKey>
-                  <span className="fxp-strip-gap" aria-hidden="true" />
-                  <StripKey label="Align top" onClick={() => align('top')}>
-                    <AlignStartHorizontal />
-                  </StripKey>
-                  <StripKey label="Align middle" onClick={() => align('centerY')}>
-                    <AlignCenterHorizontal />
-                  </StripKey>
-                  <StripKey label="Align bottom" onClick={() => align('bottom')}>
-                    <AlignEndHorizontal />
-                  </StripKey>
-                  {canDistribute && (
-                    <>
-                      <span className="fxp-strip-gap" aria-hidden="true" />
-                      <StripKey
-                        label="Distribute horizontally"
-                        onClick={() =>
-                          distributeShapes(editor, selectedIds, 'horizontal')
-                        }
-                      >
-                        <AlignHorizontalSpaceAround />
-                      </StripKey>
-                      <StripKey
-                        label="Distribute vertically"
-                        onClick={() =>
-                          distributeShapes(editor, selectedIds, 'vertical')
-                        }
-                      >
-                        <AlignVerticalSpaceAround />
-                      </StripKey>
-                    </>
-                  )}
-                </Menu.Group>
-              )}
-
-              <div className="fxp-rule" role="separator" />
-
-              {canGroup && (
-                <Row
-                  icon={<Group />}
-                  label="Group"
-                  shortcut={sc('G')}
-                  onClick={() => {
-                    const gid = groupShapes(editor, selectedIds);
-                    if (gid) setSelection([gid]);
-                  }}
-                />
-              )}
-              {hasGroup && (
-                <Row
-                  icon={<Ungroup />}
-                  label="Ungroup"
-                  shortcut={sc('G', true)}
-                  onClick={() => {
-                    const freed = ungroupShapes(editor, selectedIds);
-                    if (freed.length) setSelection(freed);
-                  }}
-                />
-              )}
-              {singleImageId && (
-                <Row
-                  icon={<Crop />}
-                  label="Crop"
-                  onClick={() =>
-                    useImageCroppingStore.getState().start(singleImageId)
-                  }
-                />
-              )}
-              <Row
-                icon={<EyeOff />}
-                label="Hide"
-                onClick={() => {
-                  useHiddenStore
-                    .getState()
-                    .hide(deleteTargetIds(editor.getShapes(), selectedIds));
-                  useSelectionStore.getState().clear();
-                }}
-              />
-            </Menu.Popup>
-          </Menu.Positioner>
-        </Menu.Portal>
-      </Menu.Root>
-      {calculating && canCalculate && (
-        <CalculatorPopover
-          key={selectedIds.join()}
-          ids={selectedIds}
-          anchor={triggerRef}
-          side={below ? 'bottom' : 'top'}
-          onClose={() => setCalculating(false)}
-        />
-      )}
-    </>
+            )}
+            <Row
+              icon={<EyeOff />}
+              label="Hide"
+              onClick={() => {
+                useHiddenStore
+                  .getState()
+                  .hide(deleteTargetIds(editor.getShapes(), selectedIds));
+                useSelectionStore.getState().clear();
+              }}
+            />
+          </Menu.Popup>
+        </Menu.Positioner>
+      </Menu.Portal>
+    </Menu.Root>
   );
 }
 
