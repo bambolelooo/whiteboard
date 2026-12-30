@@ -200,7 +200,7 @@ const prefersReducedMotion = () =>
   window.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true;
 
 /**
- * One on-screen peer cursor. Peers publish at 5 Hz, so it is not placed at
+ * One on-screen peer cursor. Peers publish at 20 Hz, so it is not placed at
  * each position as it arrives: a `CursorInterpolator` plays the positions back
  * as a curve, written to the transform from rAF while there is motion left.
  * The transform is never part of the rendered style, so a re-render cannot

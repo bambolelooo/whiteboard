@@ -137,7 +137,7 @@ function drawPoints(shape: Shape | undefined): DrawProps['points'] | undefined {
 }
 
 describe('draw tool stroke lifecycle', () => {
-  it('writes the live stroke to the document five times a second', () => {
+  it('writes the live stroke to the document once per interval, not every frame', () => {
     // Timers only: faking rAF too would leave it undefined for later tests
     // once `useRealTimers` restores node's (absent) original.
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
@@ -150,7 +150,7 @@ describe('draw tool stroke lifecycle', () => {
       withSynchronousFrames(() => {
         tool.onPointerDown?.(pointer(0, 0), ctx);
         tool.onPointerMove?.(pointer(10, 0), ctx);
-        vi.advanceTimersByTime(100);
+        vi.advanceTimersByTime(12);
         tool.onPointerMove?.(pointer(20, 0), ctx);
       });
       // Drawn locally every frame, but peers have not been sent it yet.
@@ -158,7 +158,7 @@ describe('draw tool stroke lifecycle', () => {
 
       // The hand then pauses: no move arrives, and the points drawn so far
       // still go out when the interval ends.
-      vi.advanceTimersByTime(100);
+      vi.advanceTimersByTime(13);
       expect(docXs()).toEqual([0, 10, 20]);
 
       withSynchronousFrames(() => tool.onPointerMove?.(pointer(30, 0), ctx));
