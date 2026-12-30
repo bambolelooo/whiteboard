@@ -1,9 +1,4 @@
-import {
-  useEffect,
-  useRef,
-  useState,
-  type ReactNode,
-} from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Loader2, X } from 'lucide-react';
 import type { Bounds, DrawShape } from '@whiteboard/shared';
 import { readHandwriting } from '@/board/handwriting';
@@ -26,7 +21,6 @@ import { editor, useDocumentStore } from '@/canvas/use-document-store';
 import { useSelectionStore } from '@/canvas/use-selection-store';
 import { shallowArrayEqual, useShape, useStoreValue } from '@/canvas/use-shapes';
 import { useToolStore } from '@/canvas/use-tool-store';
-import { EraserGlyph, PenGlyph } from '@/components/ui/glyphs';
 
 /**
  * The frame's margins around the sum, in screen pixels. Tight at the sides, so
@@ -135,16 +129,6 @@ function Calculator({ ids }: { ids: string[] }) {
       >
         <div className="tbar-section-head fxp-calc-head">
           <span>Calculator</span>
-          {!typeset && (
-            <>
-              <ToolKey tool="draw" label="Pen">
-                <PenGlyph />
-              </ToolKey>
-              <ToolKey tool="eraser" label="Eraser">
-                <EraserGlyph />
-              </ToolKey>
-            </>
-          )}
           <button
             type="button"
             title="Close"
@@ -164,31 +148,6 @@ function Calculator({ ids }: { ids: string[] }) {
         </div>
       </div>
     </div>
-  );
-}
-
-/** The board's own tool, within reach of the sum. */
-function ToolKey({
-  tool,
-  label,
-  children,
-}: {
-  tool: string;
-  label: string;
-  children: ReactNode;
-}) {
-  const active = useToolStore((s) => s.activeToolId === tool);
-  return (
-    <button
-      type="button"
-      title={label}
-      aria-label={label}
-      aria-pressed={active}
-      onClick={() => useToolStore.getState().setTool(tool)}
-      className="fxp-key"
-    >
-      {children}
-    </button>
   );
 }
 

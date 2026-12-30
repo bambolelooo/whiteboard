@@ -3909,15 +3909,12 @@ body:has(.drawer-popup[data-open]):not(:has(.drawer-popup [data-popup-open])) .w
   padding: 8px;
   font-size: 14px;
   pointer-events: auto;
+  /* The board hides the pointer to draw a pen in its place, and only on itself. */
+  cursor: default;
 }
 
 .fxp-calc-head {
   align-items: center;
-  gap: 2px;
-}
-
-.fxp-calc-head > :first-child {
-  margin-inline-end: auto;
 }
 
 /* One height whatever it says, so that a change does not move the panel. */
