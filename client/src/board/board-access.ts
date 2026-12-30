@@ -24,14 +24,42 @@ export const setBoardAccess = (access: BoardAccess) =>
 
 export const isViewOnly = () => useBoardAccessStore.getState().access === 'view';
 
+const storageKey = (boardId: string) => `whiteboard:board-key:${boardId}`;
+
 /**
- * The share key in a student's link (`?k=`). Read from the address bar each
- * time: the board keeps it there (`?p=` is rewritten beside it, not over it),
- * so a reload or a copied URL still carries it. Empty for the tutor's own URL.
+ * The share key this browser holds for the open board: the one it came in by,
+ * which {@link hideBoardKey} moved out of the address bar. Empty for a tutor
+ * who never used the link.
  */
 export function boardKey(): string {
   // No address bar in the node test environment.
-  return new URLSearchParams(globalThis.location?.search).get('k') ?? '';
+  const inUrl = new URLSearchParams(globalThis.location?.search).get('k');
+  if (inUrl) return inUrl;
+  const boardId = parseBoardId(globalThis.location?.pathname ?? '');
+  try {
+    return (boardId && localStorage.getItem(storageKey(boardId))) || '';
+  } catch {
+    return '';
+  }
+}
+
+/**
+ * Keep the key of the link being opened in this browser and take it out of the
+ * address bar, where a shared screen would show it to anyone watching. A reload
+ * or a bookmark still works here, and the Share button still gives the link.
+ */
+export function hideBoardKey(): void {
+  const url = new URL(window.location.href);
+  const boardId = parseBoardId(url.pathname);
+  const key = url.searchParams.get('k');
+  if (!boardId || !key) return;
+  try {
+    localStorage.setItem(storageKey(boardId), key);
+  } catch {
+    return; // Nowhere to keep it, so it has to stay where it is.
+  }
+  url.searchParams.delete('k');
+  window.history.replaceState({}, '', url);
 }
 
 /** Headers that let the server check this client may edit the open board. */

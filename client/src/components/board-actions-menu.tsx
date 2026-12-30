@@ -847,8 +847,12 @@ export function BoardActionsMenu({
             // the home screen as a new board.
             render={
               <a
-                href={`/api/boards/${encodeURIComponent(boardId)}/export?k=${encodeURIComponent(boardKey())}`}
+                href={`/api/boards/${encodeURIComponent(boardId)}/export`}
                 download
+                // Only on the way out: hovering the row shows its address.
+                onClick={(event) => {
+                  event.currentTarget.search = `k=${encodeURIComponent(boardKey())}`;
+                }}
               />
             }
           >

@@ -1,6 +1,7 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { App } from './App';
+import { hideBoardKey } from './board/board-access';
 import { reportClientError } from './report-error';
 import './index.css';
 
@@ -8,6 +9,9 @@ import './index.css';
 // boundary in App; these are the rest.
 window.addEventListener('error', (e) => reportClientError(e.error ?? e.message));
 window.addEventListener('unhandledrejection', (e) => reportClientError(e.reason));
+
+// Before anything reads or reports the address.
+hideBoardKey();
 
 const rootEl = document.getElementById('root');
 if (!rootEl) {
