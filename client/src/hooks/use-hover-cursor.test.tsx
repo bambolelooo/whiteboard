@@ -31,15 +31,13 @@ afterEach(async () => {
   vi.unstubAllGlobals();
 });
 
-function send(type: string, pointerType: string, x: number, y: number, at: number, buttons = 0) {
+function send(type: string, pointerType: string, x: number, y: number) {
   const event = new PointerEvent(type, {
     bubbles: type !== 'pointerleave',
     pointerType,
     clientX: x,
     clientY: y,
-    buttons,
   });
-  Object.defineProperty(event, 'timeStamp', { value: at });
   document.getElementById('surface')!.dispatchEvent(event);
 }
 
@@ -51,39 +49,33 @@ function shown(): [number, number] | null {
 }
 
 it('stays with the pen when the parked mouse is reported', () => {
-  send('pointermove', 'mouse', 100, 100, 0);
-  send('pointermove', 'pen', 600, 400, 10);
-  send('pointermove', 'mouse', 100, 100, 20);
+  send('pointermove', 'mouse', 100, 100);
+  send('pointermove', 'pen', 600, 400);
+  send('pointermove', 'mouse', 100, 100);
   expect(shown()).toEqual([600, 400]);
-  send('pointerdown', 'pen', 610, 400, 30, 1);
-  send('pointermove', 'mouse', 100, 100, 40);
-  send('pointerleave', 'mouse', 100, 100, 50);
+  send('pointerdown', 'pen', 610, 400);
+  send('pointermove', 'mouse', 100, 100);
+  send('pointerleave', 'mouse', 100, 100);
   expect(shown()).toEqual([610, 400]);
 });
 
-it('ignores a jogged mouse while the pen is drawing', () => {
-  send('pointerdown', 'pen', 600, 400, 0, 1);
-  send('pointermove', 'mouse', 120, 100, 10);
+it('stays with the pen when the reported mouse is slightly off or elsewhere', () => {
+  send('pointermove', 'mouse', 100, 100);
+  send('pointermove', 'pen', 600, 400);
+  send('pointermove', 'mouse', 101, 100);
+  send('pointermove', 'mouse', 350, 90);
   expect(shown()).toEqual([600, 400]);
 });
 
 it('shows where a pen lands that never hovered', () => {
-  send('pointerdown', 'pen', 700, 300, 0, 1);
+  send('pointerdown', 'pen', 700, 300);
   expect(shown()).toEqual([700, 300]);
 });
 
-it('goes back to the mouse once it moves', () => {
-  send('pointermove', 'mouse', 100, 100, 0);
-  send('pointerdown', 'pen', 600, 400, 10, 1);
-  send('pointerup', 'pen', 600, 400, 20);
-  send('pointermove', 'mouse', 130, 110, 30);
-  expect(shown()).toEqual([130, 110]);
-  send('pointermove', 'mouse', 130, 110, 40);
-  expect(shown()).toEqual([130, 110]);
-});
-
-it('lets the mouse back when the pen release was dropped', () => {
-  send('pointerdown', 'pen', 600, 400, 0, 1);
-  send('pointermove', 'mouse', 100, 100, 900);
-  expect(shown()).toEqual([100, 100]);
+it('goes back to the mouse once it keeps moving', () => {
+  send('pointerdown', 'pen', 600, 400);
+  for (let x = 101; x <= 106; x++) send('pointermove', 'mouse', x, 100);
+  expect(shown()).toEqual([106, 100]);
+  send('pointermove', 'mouse', 107, 100);
+  expect(shown()).toEqual([107, 100]);
 });

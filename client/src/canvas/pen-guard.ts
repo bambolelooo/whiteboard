@@ -1,33 +1,22 @@
-/** A pen quiet for this long is not drawing: tablets can drop its release. */
-const PEN_STALE_MS = 500;
-
-type PointerSample = Pick<
-  PointerEvent,
-  'type' | 'pointerType' | 'clientX' | 'clientY' | 'buttons' | 'timeStamp'
->;
+/** Mouse moves in a row, with none from the pen between, that are really a hand. */
+const MOUSE_TAKEOVER_MOVES = 5;
 
 /**
- * Tells, for each pointer event in turn, whether it is the mouse intruding on
- * the pen.
+ * Tells whether a pointer event is the mouse intruding on a pen in use.
  *
- * A pen and a mouse are separate pointers, and with a tablet a browser may
- * report the parked mouse just as the pen lands. The mouse only takes over from
- * the pen by pressing or really moving, and not while the pen is drawing.
+ * With a tablet a browser may report the resting mouse, once or twice, around
+ * the moment the pen lands. So after the pen, the first few mouse moves are not
+ * believed; a mouse that is really being moved gets past them at once.
  */
-export function createPenGuard(): (event: PointerSample) => boolean {
-  let mouse: { x: number; y: number } | null = null;
-  let pen: { drawing: boolean; at: number } | null = null;
-  return (event) => {
-    if (event.pointerType === 'pen') {
-      pen = { drawing: event.buttons !== 0, at: event.timeStamp };
-    }
+export function createPenGuard() {
+  let doubted = 0;
+  let last = '';
+  return (event: Pick<PointerEvent, 'pointerType' | 'clientX' | 'clientY'>): boolean => {
+    if (event.pointerType === 'pen') doubted = MOUSE_TAKEOVER_MOVES;
     if (event.pointerType !== 'mouse') return false;
-    const parked = mouse?.x === event.clientX && mouse.y === event.clientY;
-    mouse = { x: event.clientX, y: event.clientY };
-    if (!pen) return false;
-    if (pen.drawing && event.timeStamp - pen.at < PEN_STALE_MS) return true;
-    if (parked && event.type !== 'pointerdown') return true;
-    pen = null;
-    return false;
+    const at = `${event.clientX},${event.clientY}`;
+    if (at !== last && doubted > 0) doubted--;
+    last = at;
+    return doubted > 0;
   };
 }

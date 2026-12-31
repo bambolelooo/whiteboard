@@ -178,16 +178,13 @@ describe('a pen beside a parked mouse', () => {
     expect(at()).toEqual(landed);
   });
 
-  it('gives it back to a mouse that moves or presses', () => {
-    move({ type: 'mouse', x: 20, buttons: 0 });
-    const parked = at();
-    move({ id: 7, type: 'pen', x: 300, buttons: 0, t: 10 });
-    down({ type: 'mouse', x: 20, t: 20 });
-    expect(at()).toEqual(parked);
-    up({ type: 'mouse', x: 20, buttons: 0, t: 30 });
-    move({ id: 7, type: 'pen', x: 300, buttons: 0, t: 40 });
-    move({ type: 'mouse', x: 60, buttons: 0, t: 50 });
-    expect(at()!.x - parked!.x).toBe(40);
+  it('gives it back to a mouse that keeps moving, and never drops its strokes', () => {
+    move({ id: 7, type: 'pen', x: 300, buttons: 0 });
+    down({ type: 'mouse', x: 20 });
+    pen.length = 0;
+    for (let x = 21; x <= 26; x++) move({ type: 'mouse', x });
+    expect(at()!.x).toBe(26);
+    expect(pen.filter((call) => call === 'move')).toHaveLength(6);
   });
 });
 

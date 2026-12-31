@@ -686,7 +686,6 @@ export function Canvas() {
         if (!arbiter.intrudesOnPen(e)) arbiter.publishCursorPosition(e.clientX, e.clientY);
       }}
       onPointerLeave={(e) => {
-        if (arbiter.intrudesOnPen(e)) return;
         // Unconditional, unlike the cursor below: leaving the surface for a
         // floating panel still means the pointer is no longer over a shape.
         clearHover();

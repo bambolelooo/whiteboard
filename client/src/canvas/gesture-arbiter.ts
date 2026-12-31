@@ -191,7 +191,6 @@ export class GestureArbiter {
   private fingerTap: { x: number; y: number; t: number } | null = null;
   // A pen (Apple Pencil) is down: finger touches are palm-rejected while it is.
   private penActive = false;
-  /** Whether an event is the parked mouse intruding on the pen; sees them all. */
   readonly intrudesOnPen = createPenGuard();
   // Last time any pen event was seen — lets a dropped pen-up self-heal.
   private penLastSeen = 0;
@@ -758,7 +757,6 @@ export class GestureArbiter {
   }
 
   onPointerDown = (e: ReactPointerEvent): void => {
-    this.intrudesOnPen(e);
     const pan = this.host.pan;
     // One measurement per gesture, so a rectangle that went stale for a
     // reason the invalidation listeners don't cover cannot mislocate a whole
@@ -936,16 +934,16 @@ export class GestureArbiter {
   onPointerMove = (e: ReactPointerEvent): void => {
     const { pan, ctx, edgeScroll } = this.host;
     if (isTouchPointer(e) && this.penActive) return;
-    if (this.intrudesOnPen(e)) return;
     const rect = getContainerRect(this.host.container());
-    if (rect) {
+    const intrudes = this.intrudesOnPen(e);
+    if (rect && !intrudes) {
       this.pointer = {
         x: e.clientX - rect.left,
         y: e.clientY - rect.top,
       };
     }
     // Skip the presence cursor while pinching (two fingers, jittery midpoint).
-    if (rect && !(isTouchPointer(e) && this.pinchLatch)) {
+    if (rect && !intrudes && !(isTouchPointer(e) && this.pinchLatch)) {
       this.publishCursorPosition(e.clientX, e.clientY, rect);
     }
     // What a click would select, outlined. Only while the select tool is idle:
@@ -1232,7 +1230,6 @@ export class GestureArbiter {
   }
 
   onPointerUp = (e: ReactPointerEvent): void => {
-    this.intrudesOnPen(e);
     const { pan, ctx } = this.host;
     // Fingers leaving mid-spread keep the scale moving, the way a released
     // pan keeps travelling. Read before `releaseTouch`, which tears the pinch
