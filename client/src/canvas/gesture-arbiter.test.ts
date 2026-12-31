@@ -161,6 +161,36 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
+describe('a pen beside a parked mouse', () => {
+  const at = () => arbiter.pointer;
+
+  it('keeps the shared cursor on the pen when the mouse is reported', () => {
+    move({ type: 'mouse', x: 20, buttons: 0 });
+    move({ id: 7, type: 'pen', x: 300, buttons: 0, t: 10 });
+    const hovering = at();
+    move({ type: 'mouse', x: 20, buttons: 0, t: 20 });
+    expect(at()).toEqual(hovering);
+    down({ id: 7, type: 'pen', x: 310, t: 30 });
+    const landed = at();
+    expect(landed).not.toEqual(hovering);
+    move({ type: 'mouse', x: 20, buttons: 0, t: 40 });
+    move({ type: 'mouse', x: 25, buttons: 0, t: 50 });
+    expect(at()).toEqual(landed);
+  });
+
+  it('gives it back to a mouse that moves or presses', () => {
+    move({ type: 'mouse', x: 20, buttons: 0 });
+    const parked = at();
+    move({ id: 7, type: 'pen', x: 300, buttons: 0, t: 10 });
+    down({ type: 'mouse', x: 20, t: 20 });
+    expect(at()).toEqual(parked);
+    up({ type: 'mouse', x: 20, buttons: 0, t: 30 });
+    move({ id: 7, type: 'pen', x: 300, buttons: 0, t: 40 });
+    move({ type: 'mouse', x: 60, buttons: 0, t: 50 });
+    expect(at()!.x - parked!.x).toBe(40);
+  });
+});
+
 describe('a mouse', () => {
   it('drives the active tool from press to release', () => {
     down();
